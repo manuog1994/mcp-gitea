@@ -12,6 +12,8 @@ import (
 
 	"code.gitea.io/sdk/gitea"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/manuog1994/mcp-gitea/internal/tools/repos"
 )
 
 const (
@@ -25,13 +27,15 @@ type Server struct {
 	client *gitea.Client
 }
 
-// New constructs the MCP server. It accepts the Gitea client so tool domains
-// can be wired in later via MCPServer/Client; no tools are registered here.
+// New constructs the MCP server. It accepts the Gitea client and registers the
+// available tool domains against it (currently repositories). Additional
+// domains register themselves inside their own Register method.
 func New(client *gitea.Client) *Server {
 	srv := mcp.NewServer(
 		&mcp.Implementation{Name: serverName, Version: serverVersion},
 		nil,
 	)
+	repos.New(client).Register(srv)
 	return &Server{srv: srv, client: client}
 }
 

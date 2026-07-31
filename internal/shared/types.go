@@ -8,16 +8,16 @@ package shared
 // OwnerRepo identifies a single repository by its owner login and name.
 // It is embedded into tool input structs that target one repository.
 type OwnerRepo struct {
-	Owner string `json:"owner" jsonschema:"description=Repository owner login"`
-	Repo  string `json:"repo"  jsonschema:"description=Repository name"`
+	Owner string `json:"owner" jsonschema:"Repository owner login"`
+	Repo  string `json:"repo"  jsonschema:"Repository name"`
 }
 
 // Pagination carries list-paging parameters. Both fields are optional: when a
 // caller omits them (zero value), Defaults normalizes them before the request
 // is built, so the JSON schema and the Gitea ListOptions agree.
 type Pagination struct {
-	Page     int `json:"page,omitempty"      jsonschema:"description=1-based page (default 1)"`
-	PageSize int `json:"page_size,omitempty" jsonschema:"description=Items per page (default 30)"`
+	Page     int `json:"page,omitempty"      jsonschema:"1-based page (default 1)"`
+	PageSize int `json:"page_size,omitempty" jsonschema:"Items per page (default 30)"`
 }
 
 // Defaults returns a copy of p with empty paging fields normalized:
