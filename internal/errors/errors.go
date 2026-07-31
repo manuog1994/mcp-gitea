@@ -22,13 +22,17 @@ import (
 // Gitea statuses into model-facing messages, so handlers in any tool domain can
 // share one mapping.
 //
-// resp == nil or err != nil is treated as a transport/unreachable failure.
+// Discriminator: resp is the source of truth. The Gitea SDK returns BOTH a
+// populated *Response (with StatusCode set) AND a non-nil error on non-2xx
+// statuses (see statusCodeToErr), so we map by status whenever we got an HTTP
+// response at all. Only a nil response means a true transport/unreachable
+// failure, in which case err carries the network detail.
 // Recognized statuses (401/403/404/409/422) map to specific messages; 5xx maps
 // to a server-error message; anything else maps to an unexpected-status message.
 func ToMCPError(resp *gitea.Response, err error) *mcp.CallToolResult {
 	r := &mcp.CallToolResult{}
 	switch {
-	case resp == nil || err != nil: // transport / unreachable
+	case resp == nil: // transport / unreachable: no HTTP response received
 		r.SetError(fmt.Errorf("unable to reach Gitea: %w", err))
 	default:
 		switch resp.StatusCode {

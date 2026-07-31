@@ -26,6 +26,13 @@ func TestToMCPError(t *testing.T) {
 		{"401 unauthorized", resp(401), nil, "unauthorized"},
 		{"403 forbidden", resp(403), nil, "forbidden"},
 		{"404 not found", resp(404), nil, "not found"},
+		// The Gitea SDK returns BOTH a populated response and a non-nil error on
+		// non-2xx (statusCodeToErr sets err while resp.StatusCode stays set). The
+		// status code MUST win over err so callers see the mapped message, not the
+		// generic "unable to reach Gitea" transport branch.
+		{"401 unauthorized with SDK err set", resp(401), sdkErr{}, "unauthorized"},
+		{"403 forbidden with SDK err set", resp(403), sdkErr{}, "forbidden"},
+		{"404 not found with SDK err set", resp(404), sdkErr{}, "not found"},
 		{"409 conflict", resp(409), nil, "conflict"},
 		{"422 validation error", resp(422), nil, "validation error"},
 		{"500 server error", resp(500), nil, "Gitea server error"},
@@ -67,3 +74,10 @@ func resultText(t *testing.T, r *mcp.CallToolResult) string {
 type errUnreachable struct{}
 
 func (errUnreachable) Error() string { return "dial tcp: connection refused" }
+
+// sdkErr mimics the non-nil error the Gitea SDK returns on non-2xx statuses
+// (see statusCodeToErr): a populated *Response AND a descriptive error arrive
+// together, and the status code must drive the mapping.
+type sdkErr struct{}
+
+func (sdkErr) Error() string { return "api call failed" }
