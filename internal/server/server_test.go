@@ -87,6 +87,7 @@ func TestNew_RegistersRepoTools(t *testing.T) {
 		"get_repo":        false,
 		"list_user_repos": false,
 		"create_repo":     false,
+		"delete_repo":     false,
 	}
 	for _, tool := range res.Tools {
 		if _, ok := want[tool.Name]; ok {

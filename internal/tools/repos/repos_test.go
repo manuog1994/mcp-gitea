@@ -293,3 +293,62 @@ func TestCreateRepo_MissingNameSurfacesValidationError(t *testing.T) {
 		t.Errorf("error path should return an empty repo, got %+v", out.Repo)
 	}
 }
+
+func TestDeleteRepo_SuccessReturnsConfirmation(t *testing.T) {
+	var gotMethod, gotPath string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	res, out, err := tools.DeleteRepo(context.Background(), &mcp.CallToolRequest{}, repos.DeleteRepoIn{
+		OwnerRepo: shared.OwnerRepo{Owner: "owner", Repo: "gone"},
+	})
+	if err != nil {
+		t.Fatalf("unexpected hard error: %v", err)
+	}
+	if res != nil {
+		t.Errorf("success should return a nil result, got %+v", res)
+	}
+	if !out.Deleted {
+		t.Error("expected Deleted=true on 204, got false")
+	}
+	if out.Owner != "owner" || out.Repo != "gone" {
+		t.Errorf("confirmation should echo owner/repo, got owner=%q repo=%q", out.Owner, out.Repo)
+	}
+	if got, want := gotMethod, http.MethodDelete; got != want {
+		t.Errorf("request method: got %q, want %q", got, want)
+	}
+	if got, want := gotPath, "/api/v1/repos/owner/gone"; got != want {
+		t.Errorf("request path: got %q, want %q", got, want)
+	}
+}
+
+func TestDeleteRepo_ForbiddenSurfacesError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"forbidden"}`))
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	res, out, err := tools.DeleteRepo(context.Background(), &mcp.CallToolRequest{}, repos.DeleteRepoIn{
+		OwnerRepo: shared.OwnerRepo{Owner: "owner", Repo: "protected"},
+	})
+	if err != nil {
+		t.Fatalf("API errors must not be hard errors, got: %v", err)
+	}
+	if res == nil || !res.IsError {
+		t.Fatal("expected an IsError result for 403, got nil or non-error result")
+	}
+	if !strings.Contains(resultText(t, res), "forbidden") {
+		t.Errorf("error message should mention forbidden, got %q", resultText(t, res))
+	}
+	if out.Deleted {
+		t.Error("error path should not report Deleted=true, got true")
+	}
+}

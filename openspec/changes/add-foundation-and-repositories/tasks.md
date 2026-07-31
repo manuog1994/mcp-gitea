@@ -58,8 +58,8 @@ Chain strategy: stacked-to-main
 - [x] 3.6 GREEN: `ListUserRepos` (`username`+`Pagination`) → SDK `ListUserRepos(user,opt)` → typed Out; register.
 - [x] 3.7 RED `create_repo`: httptest 200 → created repo + 422 (missing name) → `IsError` validation. [spec: create_repo 200 / validation failure]
 - [x] 3.8 GREEN: `CreateRepo` (`name`+opts, write scope) → SDK `CreateRepo(opt)` → typed Out; register.
-- [ ] 3.9 RED `delete_repo`: httptest 204 → success confirmation + 403 → `IsError` forbidden. [spec: delete_repo 204 / forbidden]
-- [ ] 3.10 GREEN: `DeleteRepo` (`OwnerRepo`, delete scope) → SDK `DeleteRepo(owner,repo)` → confirmation Out; register.
+- [x] 3.9 RED `delete_repo`: httptest 204 → success confirmation + 403 → `IsError` forbidden. [spec: delete_repo 204 / forbidden]
+- [x] 3.10 GREEN: `DeleteRepo` (`OwnerRepo`, delete scope) → SDK `DeleteRepo(owner,repo)` → confirmation Out; register.
 
 ## Phase 4: Documentation & Verification
 

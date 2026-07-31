@@ -67,6 +67,13 @@ func (t *Tools) Register(s *mcp.Server) {
 		},
 		t.CreateRepo,
 	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:        "delete_repo",
+			Description: "Delete a repository by its owner login and name. Requires a delete-scoped token.",
+		},
+		t.DeleteRepo,
+	)
 }
 
 // ListMyReposIn is the input for list_my_repos. Pagination is optional: omitted
@@ -192,6 +199,32 @@ func (t *Tools) CreateRepo(_ context.Context, _ *mcp.CallToolRequest, in CreateR
 		return errors.ToMCPError(resp, err), CreateRepoOut{}, nil
 	}
 	return nil, CreateRepoOut{Repo: toRepo(r)}, nil
+}
+
+// DeleteRepoIn is the input for delete_repo: the owner and repo identify exactly
+// one repository. Both fields are required (no omitempty).
+type DeleteRepoIn struct {
+	shared.OwnerRepo
+}
+
+// DeleteRepoOut is the typed output for delete_repo: a success confirmation.
+// Gitea returns no body on a successful delete (204), so the tool echoes the
+// owner/repo it acted on and a Deleted flag rather than a payload.
+type DeleteRepoOut struct {
+	Deleted bool   `json:"deleted" jsonschema:"Whether the repository was deleted"`
+	Owner   string `json:"owner" jsonschema:"Owner of the deleted repository"`
+	Repo    string `json:"repo" jsonschema:"Name of the deleted repository"`
+}
+
+// DeleteRepo deletes a repository by owner and name. Any API failure (most
+// commonly 403 for a token lacking the delete scope) is mapped to an IsError MCP
+// result; success returns a confirmation echoing the targeted owner/repo.
+func (t *Tools) DeleteRepo(_ context.Context, _ *mcp.CallToolRequest, in DeleteRepoIn) (*mcp.CallToolResult, DeleteRepoOut, error) {
+	resp, err := t.client.DeleteRepo(in.Owner, in.Repo)
+	if err != nil || resp == nil || resp.StatusCode >= 400 {
+		return errors.ToMCPError(resp, err), DeleteRepoOut{}, nil
+	}
+	return nil, DeleteRepoOut{Deleted: true, Owner: in.Owner, Repo: in.Repo}, nil
 }
 
 // Repo is the minimal, flat projection of a Gitea repository returned by the
