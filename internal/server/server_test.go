@@ -54,3 +54,58 @@ func TestRun_ReturnsWhenContextCancelled(t *testing.T) {
 		t.Fatal("Run did not return after context cancellation")
 	}
 }
+
+// TestNew_RegistersReadRepoTools proves the read repository tools are actually
+// registered and discoverable over the MCP protocol: it connects a real client
+// to the server over an in-memory transport and lists tools. This is the
+// end-to-end evidence that server.New wires repos.Register and each tool's
+// schema infers without panicking.
+func TestNew_RegistersReadRepoTools(t *testing.T) {
+	s := server.New(mustClient(t))
+
+	serverT, clientT := mcp.NewInMemoryTransports()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- s.Run(ctx, serverT) }()
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "0.1"}, nil)
+	session, err := client.Connect(ctx, clientT, nil)
+	if err != nil {
+		t.Fatalf("client.Connect: %v", err)
+	}
+	defer func() { _ = session.Close() }()
+
+	res, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+
+	want := map[string]bool{
+		"list_my_repos":   false,
+		"get_repo":        false,
+		"list_user_repos": false,
+	}
+	for _, tool := range res.Tools {
+		if _, ok := want[tool.Name]; ok {
+			want[tool.Name] = true
+		}
+	}
+	for name, found := range want {
+		if !found {
+			t.Errorf("expected tool %q to be registered, but it was missing", name)
+		}
+	}
+	if t.Failed() {
+		t.Logf("registered tools: %v", toolNames(res.Tools))
+	}
+}
+
+func toolNames(tools []*mcp.Tool) []string {
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		names[i] = tool.Name
+	}
+	return names
+}

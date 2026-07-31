@@ -51,6 +51,13 @@ func (t *Tools) Register(s *mcp.Server) {
 		},
 		t.GetRepo,
 	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:        "list_user_repos",
+			Description: "List a user's public (and token-visible) repositories, paginated, by username.",
+		},
+		t.ListUserRepos,
+	)
 }
 
 // ListMyReposIn is the input for list_my_repos. Pagination is optional: omitted
@@ -98,6 +105,33 @@ func (t *Tools) GetRepo(_ context.Context, _ *mcp.CallToolRequest, in GetRepoIn)
 		return errors.ToMCPError(resp, err), GetRepoOut{}, nil
 	}
 	return nil, GetRepoOut{Repo: toRepo(r)}, nil
+}
+
+// ListUserReposIn is the input for list_user_repos: a required username plus
+// optional pagination (Defaults: page=1, page_size=30).
+type ListUserReposIn struct {
+	Username string `json:"username" jsonschema:"User login whose repositories to list"`
+	shared.Pagination
+}
+
+// ListUserReposOut is the typed output for list_user_repos: a page of the
+// user's repositories.
+type ListUserReposOut struct {
+	Repos []Repo `json:"repos" jsonschema:"The user's repositories on this page"`
+}
+
+// ListUserRepos lists a user's repositories by username. It normalizes
+// pagination defaults before calling the Gitea SDK and maps any API failure
+// (e.g. 404 for an unknown user) to an IsError MCP result.
+func (t *Tools) ListUserRepos(_ context.Context, _ *mcp.CallToolRequest, in ListUserReposIn) (*mcp.CallToolResult, ListUserReposOut, error) {
+	pg := in.Pagination.Defaults()
+	repos, resp, err := t.client.ListUserRepos(in.Username, gitea.ListReposOptions{
+		ListOptions: gitea.ListOptions{Page: pg.Page, PageSize: pg.PageSize},
+	})
+	if err != nil || resp == nil || resp.StatusCode >= 400 {
+		return errors.ToMCPError(resp, err), ListUserReposOut{}, nil
+	}
+	return nil, ListUserReposOut{Repos: toRepos(repos)}, nil
 }
 
 // Repo is the minimal, flat projection of a Gitea repository returned by the

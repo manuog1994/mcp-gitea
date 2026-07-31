@@ -154,3 +154,62 @@ func TestGetRepo_MissingRepoSurfacesNotFound(t *testing.T) {
 		t.Errorf("error path should return an empty repo, got %+v", out.Repo)
 	}
 }
+
+func TestListUserRepos_ReturnsUserReposWithUsernameAndPagination(t *testing.T) {
+	var gotPath string
+	var gotQuery url.Values
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotQuery = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":7,"name":"user-repo","full_name":"alice/user-repo"}]`))
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	// Username required; pagination omitted -> Defaults() applies page=1, size=30.
+	res, out, err := tools.ListUserRepos(context.Background(), &mcp.CallToolRequest{}, repos.ListUserReposIn{
+		Username: "alice",
+	})
+	if err != nil {
+		t.Fatalf("unexpected hard error: %v", err)
+	}
+	if res != nil {
+		t.Errorf("success should return a nil result, got %+v", res)
+	}
+	if len(out.Repos) != 1 || out.Repos[0].Name != "user-repo" {
+		t.Fatalf("expected one repo 'user-repo', got %+v", out.Repos)
+	}
+	if want := "/api/v1/users/alice/repos"; !strings.HasPrefix(gotPath, want) {
+		t.Errorf("request path: got %q, want prefix %q", gotPath, want)
+	}
+	if got, want := gotQuery.Get("limit"), "30"; got != want {
+		t.Errorf("limit query: got %q, want %q", got, want)
+	}
+}
+
+func TestListUserRepos_UnknownUserSurfacesNotFound(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"user not found"}`))
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	res, out, err := tools.ListUserRepos(context.Background(), &mcp.CallToolRequest{}, repos.ListUserReposIn{
+		Username: "ghost",
+	})
+	if err != nil {
+		t.Fatalf("API errors must not be hard errors, got: %v", err)
+	}
+	if res == nil || !res.IsError {
+		t.Fatal("expected an IsError result for 404, got nil or non-error result")
+	}
+	if !strings.Contains(resultText(t, res), "not found") {
+		t.Errorf("error message should mention not found, got %q", resultText(t, res))
+	}
+	if len(out.Repos) != 0 {
+		t.Errorf("error path should return empty repos, got %d", len(out.Repos))
+	}
+}
