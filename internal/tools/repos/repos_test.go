@@ -2,6 +2,7 @@ package repos_test
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -211,5 +212,84 @@ func TestListUserRepos_UnknownUserSurfacesNotFound(t *testing.T) {
 	}
 	if len(out.Repos) != 0 {
 		t.Errorf("error path should return empty repos, got %d", len(out.Repos))
+	}
+}
+
+func TestCreateRepo_CreatesAndReturnsRepo(t *testing.T) {
+	var gotMethod, gotPath, gotBody string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":42,"name":"new-repo","full_name":"owner/new-repo","description":"desc","private":true}`))
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	res, out, err := tools.CreateRepo(context.Background(), &mcp.CallToolRequest{}, repos.CreateRepoIn{
+		Name:        "new-repo",
+		Description: "desc",
+		Private:     true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected hard error: %v", err)
+	}
+	if res != nil {
+		t.Errorf("success should return a nil result, got %+v", res)
+	}
+	if out.Repo.Name != "new-repo" {
+		t.Errorf("repo name: got %q, want %q", out.Repo.Name, "new-repo")
+	}
+	if out.Repo.ID != 42 {
+		t.Errorf("repo id: got %d, want 42", out.Repo.ID)
+	}
+	if !out.Repo.Private {
+		t.Error("repo private: got false, want true")
+	}
+	if got, want := gotMethod, http.MethodPost; got != want {
+		t.Errorf("request method: got %q, want %q", got, want)
+	}
+	if got, want := gotPath, "/api/v1/user/repos"; got != want {
+		t.Errorf("request path: got %q, want %q", got, want)
+	}
+	if !strings.Contains(gotBody, `"name":"new-repo"`) {
+		t.Errorf("request body should include the name, got %q", gotBody)
+	}
+}
+
+func TestCreateRepo_MissingNameSurfacesValidationError(t *testing.T) {
+	// The Gitea SDK validates CreateRepoOption client-side and returns
+	// (nil, nil, err) for an empty name, so the handler must validate locally:
+	// a nil response would otherwise map to "unable to reach Gitea", which is
+	// wrong for a validation failure. This also asserts the API is NOT called.
+	var apiCalled bool
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		apiCalled = true
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	res, out, err := tools.CreateRepo(context.Background(), &mcp.CallToolRequest{}, repos.CreateRepoIn{
+		Name: "  ",
+	})
+	if err != nil {
+		t.Fatalf("validation errors must not be hard errors, got: %v", err)
+	}
+	if res == nil || !res.IsError {
+		t.Fatal("expected an IsError result for missing name, got nil or non-error result")
+	}
+	text := resultText(t, res)
+	if !strings.Contains(text, "validation") || !strings.Contains(text, "422") {
+		t.Errorf("error message should mention validation and 422, got %q", text)
+	}
+	if apiCalled {
+		t.Error("API should not be called when name is missing; validation must happen locally")
+	}
+	if out.Repo.Name != "" {
+		t.Errorf("error path should return an empty repo, got %+v", out.Repo)
 	}
 }

@@ -13,6 +13,8 @@ package repos
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"code.gitea.io/sdk/gitea"
@@ -57,6 +59,13 @@ func (t *Tools) Register(s *mcp.Server) {
 			Description: "List a user's public (and token-visible) repositories, paginated, by username.",
 		},
 		t.ListUserRepos,
+	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:        "create_repo",
+			Description: "Create a repository owned by the authenticated user. Requires a write-scoped token.",
+		},
+		t.CreateRepo,
 	)
 }
 
@@ -132,6 +141,57 @@ func (t *Tools) ListUserRepos(_ context.Context, _ *mcp.CallToolRequest, in List
 		return errors.ToMCPError(resp, err), ListUserReposOut{}, nil
 	}
 	return nil, ListUserReposOut{Repos: toRepos(repos)}, nil
+}
+
+// CreateRepoIn is the input for create_repo. Name is required (no omitempty, so
+// the SDK infers it as a required schema field); all other creation fields are
+// optional and map onto gitea.CreateRepoOption. The repository is created under
+// the authenticated user (POST /user/repos), matching the v1 write scope.
+type CreateRepoIn struct {
+	Name          string `json:"name" jsonschema:"Repository name (required)"`
+	Description   string `json:"description,omitempty" jsonschema:"Repository description"`
+	Private       bool   `json:"private,omitempty" jsonschema:"Whether the repository is private"`
+	AutoInit      bool   `json:"auto_init,omitempty" jsonschema:"Whether to auto-initialize the repository with an initial commit"`
+	DefaultBranch string `json:"default_branch,omitempty" jsonschema:"Default branch name (used when auto-initializing)"`
+	Gitignores    string `json:"gitignores,omitempty" jsonschema:"Comma-separated gitignore template(s) to apply"`
+	License       string `json:"license,omitempty" jsonschema:"License template to apply"`
+	Readme        string `json:"readme,omitempty" jsonschema:"Readme template to apply"`
+	IssueLabels   string `json:"issue_labels,omitempty" jsonschema:"Issue label set to use"`
+}
+
+// CreateRepoOut is the typed output for create_repo: the created repository,
+// projected through the flat Repo DTO (gitea.Repository is self-referential and
+// cannot be used directly as a tool output).
+type CreateRepoOut struct {
+	Repo Repo `json:"repo" jsonschema:"The created repository"`
+}
+
+// CreateRepo creates a repository owned by the authenticated user. It validates
+// the required name locally before calling the SDK: the Gitea SDK's own
+// CreateRepoOption.Validate returns (nil, nil, err) for an empty name, and a nil
+// response would otherwise map to "unable to reach Gitea" rather than a
+// validation failure. Any API failure is mapped to an IsError MCP result.
+func (t *Tools) CreateRepo(_ context.Context, _ *mcp.CallToolRequest, in CreateRepoIn) (*mcp.CallToolResult, CreateRepoOut, error) {
+	if strings.TrimSpace(in.Name) == "" {
+		res := &mcp.CallToolResult{}
+		res.SetError(fmt.Errorf("validation error (422): name is required"))
+		return res, CreateRepoOut{}, nil
+	}
+	r, resp, err := t.client.CreateRepo(gitea.CreateRepoOption{
+		Name:          in.Name,
+		Description:   in.Description,
+		Private:       in.Private,
+		AutoInit:      in.AutoInit,
+		DefaultBranch: in.DefaultBranch,
+		Gitignores:    in.Gitignores,
+		License:       in.License,
+		Readme:        in.Readme,
+		IssueLabels:   in.IssueLabels,
+	})
+	if err != nil || resp == nil || resp.StatusCode >= 400 {
+		return errors.ToMCPError(resp, err), CreateRepoOut{}, nil
+	}
+	return nil, CreateRepoOut{Repo: toRepo(r)}, nil
 }
 
 // Repo is the minimal, flat projection of a Gitea repository returned by the

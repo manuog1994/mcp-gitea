@@ -55,12 +55,12 @@ func TestRun_ReturnsWhenContextCancelled(t *testing.T) {
 	}
 }
 
-// TestNew_RegistersReadRepoTools proves the read repository tools are actually
+// TestNew_RegistersRepoTools proves the repository tools are actually
 // registered and discoverable over the MCP protocol: it connects a real client
 // to the server over an in-memory transport and lists tools. This is the
 // end-to-end evidence that server.New wires repos.Register and each tool's
 // schema infers without panicking.
-func TestNew_RegistersReadRepoTools(t *testing.T) {
+func TestNew_RegistersRepoTools(t *testing.T) {
 	s := server.New(mustClient(t))
 
 	serverT, clientT := mcp.NewInMemoryTransports()
@@ -86,6 +86,7 @@ func TestNew_RegistersReadRepoTools(t *testing.T) {
 		"list_my_repos":   false,
 		"get_repo":        false,
 		"list_user_repos": false,
+		"create_repo":     false,
 	}
 	for _, tool := range res.Tools {
 		if _, ok := want[tool.Name]; ok {
