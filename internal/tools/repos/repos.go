@@ -44,6 +44,13 @@ func (t *Tools) Register(s *mcp.Server) {
 		},
 		t.ListMyRepos,
 	)
+	mcp.AddTool(s,
+		&mcp.Tool{
+			Name:        "get_repo",
+			Description: "Fetch a single repository by its owner login and name.",
+		},
+		t.GetRepo,
+	)
 }
 
 // ListMyReposIn is the input for list_my_repos. Pagination is optional: omitted
@@ -70,6 +77,27 @@ func (t *Tools) ListMyRepos(_ context.Context, _ *mcp.CallToolRequest, in ListMy
 		return errors.ToMCPError(resp, err), ListMyReposOut{}, nil
 	}
 	return nil, ListMyReposOut{Repos: toRepos(repos)}, nil
+}
+
+// GetRepoIn is the input for get_repo: the owner and repo identify exactly one
+// repository. Both fields are required (no omitempty).
+type GetRepoIn struct {
+	shared.OwnerRepo
+}
+
+// GetRepoOut is the typed output for get_repo: a single repository.
+type GetRepoOut struct {
+	Repo Repo `json:"repo" jsonschema:"The requested repository"`
+}
+
+// GetRepo fetches a single repository by owner and name. Any API failure (most
+// commonly 404 for a missing repo) is mapped to an IsError MCP result.
+func (t *Tools) GetRepo(_ context.Context, _ *mcp.CallToolRequest, in GetRepoIn) (*mcp.CallToolResult, GetRepoOut, error) {
+	r, resp, err := t.client.GetRepo(in.Owner, in.Repo)
+	if err != nil || resp == nil || resp.StatusCode >= 400 {
+		return errors.ToMCPError(resp, err), GetRepoOut{}, nil
+	}
+	return nil, GetRepoOut{Repo: toRepo(r)}, nil
 }
 
 // Repo is the minimal, flat projection of a Gitea repository returned by the

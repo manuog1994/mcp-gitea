@@ -10,6 +10,7 @@ import (
 
 	"github.com/manuog1994/mcp-gitea/internal/config"
 	"github.com/manuog1994/mcp-gitea/internal/giteaclient"
+	"github.com/manuog1994/mcp-gitea/internal/shared"
 	"github.com/manuog1994/mcp-gitea/internal/tools/repos"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -95,5 +96,61 @@ func TestListMyRepos_UnauthorizedSurfacesError(t *testing.T) {
 	}
 	if len(out.Repos) != 0 {
 		t.Errorf("error path should return empty repos, got %d", len(out.Repos))
+	}
+}
+
+func TestGetRepo_ReturnsSingleRepository(t *testing.T) {
+	var gotPath string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":5,"name":"the-repo","full_name":"owner/the-repo","description":"a repo"}`))
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	res, out, err := tools.GetRepo(context.Background(), &mcp.CallToolRequest{}, repos.GetRepoIn{
+		OwnerRepo: shared.OwnerRepo{Owner: "owner", Repo: "the-repo"},
+	})
+	if err != nil {
+		t.Fatalf("unexpected hard error: %v", err)
+	}
+	if res != nil {
+		t.Errorf("success should return a nil result, got %+v", res)
+	}
+	if out.Repo.Name != "the-repo" {
+		t.Errorf("repo name: got %q, want %q", out.Repo.Name, "the-repo")
+	}
+	if out.Repo.FullName != "owner/the-repo" {
+		t.Errorf("full name: got %q, want %q", out.Repo.FullName, "owner/the-repo")
+	}
+	if want := "/api/v1/repos/owner/the-repo"; !strings.HasPrefix(gotPath, want) {
+		t.Errorf("request path: got %q, want prefix %q", gotPath, want)
+	}
+}
+
+func TestGetRepo_MissingRepoSurfacesNotFound(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"not found"}`))
+	}))
+	defer ts.Close()
+
+	tools := testClient(t, ts)
+	res, out, err := tools.GetRepo(context.Background(), &mcp.CallToolRequest{}, repos.GetRepoIn{
+		OwnerRepo: shared.OwnerRepo{Owner: "owner", Repo: "missing"},
+	})
+	if err != nil {
+		t.Fatalf("API errors must not be hard errors, got: %v", err)
+	}
+	if res == nil || !res.IsError {
+		t.Fatal("expected an IsError result for 404, got nil or non-error result")
+	}
+	if !strings.Contains(resultText(t, res), "not found") {
+		t.Errorf("error message should mention not found, got %q", resultText(t, res))
+	}
+	if out.Repo.Name != "" {
+		t.Errorf("error path should return an empty repo, got %+v", out.Repo)
 	}
 }
