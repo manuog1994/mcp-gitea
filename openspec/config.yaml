@@ -1,0 +1,65 @@
+# openspec/config.yaml
+# SDD configuration for mcp-gitea — initialized 2026-07-31
+schema: spec-driven
+project: mcp-gitea
+
+context: |
+  Tech stack: Go 1.26.3 (darwin/arm64); module github.com/manuog1994/mcp-gitea
+  Architecture: MCP server exposing Gitea REST API (v1) as MCP tools for Claude
+    Code / OpenCode / Codex. SDKs: github.com/modelcontextprotocol/go-sdk (MCP),
+    code.gitea.io/sdk/gitea (Gitea client). ~60-80 tools planned.
+  Testing: go test (stdlib testing), net/http/httptest for HTTP-client integration,
+    go test -cover for coverage. No tests exist yet (greenfield).
+  Scope: repos, files, branches, commits, releases, issues, labels, milestones,
+    PRs, reviews, orgs, teams, users, webhooks.
+    OUT OF SCOPE (v1): admin, actions/CI, packages registry, ActivityPub.
+
+strict_tdd: true
+
+# Testing capabilities (also cached to Engram under sdd/mcp-gitea/testing-capabilities)
+testing:
+  runner: go test
+  framework: Go `testing` stdlib
+  coverage_command: go test -coverprofile=cover.out ./... && go tool cover -func=cover.out
+  layers:
+    unit: go test (testing stdlib)
+    integration: net/http/httptest (stdlib) — mock Gitea REST API responses
+    e2e: none (not configured)
+  quality:
+    linter: go vet (built-in); golangci-lint not yet configured
+    type_checker: compile-time (go build / go vet)
+    formatter: gofmt / go fmt
+
+# Session preflight (user-collected) — consumed by the SDD orchestrator
+session:
+  execution_mode: auto
+  artifact_store:
+    mode: both            # OpenSpec files (openspec/) + Engram observations
+  delivery_strategy: auto-chain
+  review_budget_lines: 800
+
+rules:
+  proposal:
+    - Include a rollback plan for risky changes
+    - Scope each change to one resource domain where possible
+  specs:
+    - Use Given/When/Then for scenarios
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY)
+  design:
+    - Map each MCP tool to a Gitea SDK client method
+    - Document auth (Gitea token) handling and error-to-MCP-error mapping
+  tasks:
+    - Group by phase, use hierarchical numbering
+    - Keep each task completable in a single session
+  apply:
+    guidelines:
+      - Follow existing code patterns (none yet — establish conventions in the first change)
+      - One tool per commit where practical
+    tdd: true
+    test_command: go test ./...
+  verify:
+    test_command: go test ./...
+    build_command: go build ./...
+    coverage_threshold: 0   # raise once baseline tests exist
+  archive:
+    - Warn before merging destructive deltas
