@@ -1,6 +1,6 @@
 # mcp-gitea
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/manuelortegagaliano/mcp-gitea.svg)](https://pkg.go.dev/github.com/manuelortegagaliano/mcp-gitea)
+[![Go Reference](https://pkg.go.dev/badge/github.com/manuog1994/mcp-gitea.svg)](https://pkg.go.dev/github.com/manuog1994/mcp-gitea)
 
 A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for [Gitea](https://gitea.com),
 compatible with **Claude Code**, **OpenCode**, and **Codex**.
