@@ -64,4 +64,4 @@ Chain strategy: stacked-to-main
 ## Phase 4: Documentation & Verification
 
 - [x] 4.1 Update `README.md`: env setup (`GITEA_URL`/`GITEA_TOKEN`) + per-tool min token scopes (read vs write/delete).
-- [ ] 4.2 Final verify: `go build ./... && go test ./...` green; all 5 repo tools registered & callable with typed inputs. [spec: pipeline contract success + error-surfaced]
+- [x] 4.2 Final verify: `go build ./... && go test ./...` green; all 5 repo tools registered & callable with typed inputs. [spec: pipeline contract success + error-surfaced]
